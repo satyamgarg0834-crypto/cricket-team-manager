@@ -1,0 +1,143 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Cricket Team Manager</title>
+<meta name="description" content="Manage a cricket squad: players, match stats, rankings and Playing XI.">
+<meta name="theme-color" content="#1F5E3B">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icons/icon-192.png">
+<link rel="apple-touch-icon" href="icons/icon-192.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@600;700&family=Barlow:wght@400;500;600&display=swap">
+<style>
+:root{--bg:#F2F5F0;--card:#fff;--ink:#17251C;--mute:#5A6A5F;--head:#1F5E3B;--acc:#1F5E3B;--ball:#B3262B;--line:#D5DED6;color-scheme:light;box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#0F1712;--card:#18221B;--ink:#E6EEE7;--mute:#98A89D;--head:#143D27;--acc:#62C08B;--ball:#E8676D;--line:#2B3B30;color-scheme:dark}}
+:root[data-theme="dark"]{--bg:#0F1712;--card:#18221B;--ink:#E6EEE7;--mute:#98A89D;--head:#143D27;--acc:#62C08B;--ball:#E8676D;--line:#2B3B30;color-scheme:dark}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+*,*::before,*::after{box-sizing:inherit}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Barlow,system-ui,sans-serif}
+header{background:var(--head);color:#fff;padding:20px 16px 0}
+.wrap{max-width:980px;margin:0 auto}
+h1{font:700 2.2rem/1 "Barlow Condensed",Arial Narrow,sans-serif;margin:0}
+.sub{opacity:.8;margin:4px 0 14px}
+nav{display:flex;gap:4px;overflow-x:auto}
+nav button{font:600 1.05rem "Barlow Condensed",sans-serif;background:none;border:0;color:#fff;opacity:.75;padding:10px 14px;border-radius:8px 8px 0 0;cursor:pointer;white-space:nowrap}
+nav button[aria-selected=true]{background:var(--bg);color:var(--ink);opacity:1}
+main{padding:20px 16px 40px}
+h2{font:700 1.5rem "Barlow Condensed",sans-serif;margin:0 0 12px}
+.scroll{overflow-x:auto;background:var(--card);border:1px solid var(--line);border-radius:10px}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{padding:10px 12px;text-align:left;border-bottom:1px solid var(--line);white-space:nowrap}
+th{font-weight:600;color:var(--mute);font-size:.9rem}
+.n{text-align:right}
+tbody tr{cursor:pointer}tbody tr:hover,tbody tr:focus{background:color-mix(in srgb,var(--acc) 10%,transparent);outline:none}
+.role{font-size:.85rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line)}
+form,.panel{background:var(--card);border:1px solid var(--line);border-radius:10px;padding:16px;margin-bottom:16px}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:12px}
+label{display:block;font-size:.9rem;color:var(--mute)}
+input,select{width:100%;font:inherit;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:6px;padding:8px;margin-top:4px}
+.btn{font:600 1rem Barlow,sans-serif;background:var(--acc);color:var(--card);border:0;border-radius:6px;padding:10px 16px;margin-top:14px;cursor:pointer}
+.btn.red{background:var(--ball)}
+.link{background:none;border:0;color:var(--acc);font:inherit;text-decoration:underline;cursor:pointer;padding:0}
+:focus-visible{outline:2px solid var(--ball);outline-offset:2px}
+.stat b{display:block;font:700 2rem "Barlow Condensed",sans-serif}
+.empty,#msg{color:var(--mute)}
+.bar{display:flex;gap:8px;flex-wrap:wrap;margin-bottom:12px;align-items:center}
+.bar input{max-width:260px;margin:0}
+</style>
+</head>
+<body>
+<header><div class="wrap">
+<div style="display:flex;justify-content:space-between;align-items:center;gap:8px"><h1>Cricket Team Manager</h1><button id="install" class="btn" hidden style="margin:0;background:#fff;color:#1F5E3B">Install app</button></div><p class="sub" id="sub"></p>
+<nav id="nav"></nav></div></header>
+<main class="wrap"><p id="msg" role="status"></p><div id="view"></div></main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const ROLES=["Batsman","Bowler","All-rounder","Wicketkeeper"];
+const TABS=[["squad","Squad"],["add","Add player"],["rank","Rankings"],["stats","Team stats"],["xi","Playing XI"]];
+let P=[],col=null,tab="squad",sel=null,rankBy="runs",q="",delArm=false;
+try{P=JSON.parse(localStorage.getItem("squad")||"[]")}catch(e){}
+const avg=p=>p.matches?(p.runs/p.matches).toFixed(2):"0.00";
+const msg=t=>{$("#msg").textContent=t};
+function saveLocal(){try{localStorage.setItem("squad",JSON.stringify(P))}catch(e){}}
+function put(){saveLocal()}
+function drop(){saveLocal()}
+const roleOpts=r=>ROLES.map(x=>`<option${x===r?" selected":""}>${x}</option>`).join("");
+const num=(n,l,v=0)=>`<label>${l}<input name="${n}" type="number" min="0" required value="${v}"></label>`;
+
+function table(list,ranked){
+ if(!list.length)return `<p class="empty">No players yet. <button class="link" data-tab="add">Add your first player</button></p>`;
+ return `<div class="scroll"><table><thead><tr>${ranked?"<th>Rank</th>":""}<th>ID</th><th>Name</th><th>Role</th><th class=n>Age</th><th class=n>Matches</th><th class=n>Runs</th><th class=n>Wickets</th><th class=n>Avg</th></tr></thead><tbody>${list.map((p,i)=>`<tr data-open="${p.id}" tabindex="0">${ranked?`<td>${i+1}</td>`:""}<td>${p.id}</td><td>${esc(p.name)}</td><td><span class="role">${esc(p.role)}</span></td><td class=n>${p.age}</td><td class=n>${p.matches}</td><td class=n>${p.runs}</td><td class=n>${p.wickets}</td><td class=n>${avg(p)}</td></tr>`).join("")}</tbody></table></div>`;
+}
+function pickXI(){
+ const s=new Set(),sc=(p,m)=>m==0?p.runs:m==1?p.wickets:p.runs+20*p.wickets;
+ const pick=(role,n,m)=>{let c=0;while(c<n){let b=null;for(const p of P){if(s.has(p)||(role&&p.role!==role))continue;if(!b||sc(p,m)>sc(b,m))b=p}if(!b)break;s.add(b);c++}return c};
+ const t=pick("Wicketkeeper",1,0)+pick("Batsman",4,0)+pick("All-rounder",2,2)+pick("Bowler",4,1);
+ if(t<11)pick(null,11-t,2);
+ return P.filter(p=>s.has(p));
+}
+function render(){
+ $("#sub").textContent=`Squad of ${P.length} player${P.length==1?"":"s"}`;
+ $("#nav").innerHTML=TABS.map(([k,l])=>`<button data-tab="${k}" aria-selected="${tab===k}">${l}</button>`).join("");
+ let h="";
+ if(tab==="squad"){
+  const list=P.filter(p=>p.name.toLowerCase().includes(q.toLowerCase())||String(p.id)===q);
+  h=`<div class="bar"><h2 style="margin:0;flex:1">Squad</h2><input id="q" placeholder="Search by name or ID" value="${esc(q)}"></div>${P.length&&!list.length?'<p class="empty">No player matches that search.</p>':table(list)}<p class="empty">Select a player to record a match, edit or delete.</p>`;
+ }else if(tab==="add"){
+  h=`<h2>Add player</h2><form id="addF"><div class="grid"><label>Name<input name="name" required maxlength="40"></label><label>Role<select name="role">${roleOpts()}</select></label>${num("age","Age",18)}${num("matches","Matches")}${num("runs","Runs")}${num("wickets","Wickets")}</div><button class="btn">Add player</button></form>`;
+ }else if(tab==="player"){
+  const p=P.find(x=>x.id===sel);if(!p){tab="squad";return render()}
+  h=`<p><button class="link" data-tab="squad">Back to squad</button></p><h2>${esc(p.name)}</h2>${table([p])}<br>
+  <form id="matchF"><h2>Record match</h2><div class="grid">${num("runs","Runs scored")}${num("wickets","Wickets taken")}</div><button class="btn">Record match</button></form>
+  <form id="editF"><h2>Edit details</h2><div class="grid"><label>Name<input name="name" required maxlength="40" value="${esc(p.name)}"></label><label>Role<select name="role">${roleOpts(p.role)}</select></label>${num("age","Age",p.age)}</div><button class="btn">Save changes</button></form>
+  <button class="btn red" data-del>${delArm?"Click again to delete "+esc(p.name):"Delete player"}</button>`;
+ }else if(tab==="rank"){
+  const list=[...P].sort((a,b)=>b[rankBy]-a[rankBy]);
+  h=`<div class="bar"><h2 style="margin:0;flex:1">Rankings</h2><button class="btn" style="margin:0" data-rank="runs" ${rankBy=="runs"?"disabled":""}>By runs</button><button class="btn" style="margin:0" data-rank="wickets" ${rankBy=="wickets"?"disabled":""}>By wickets</button></div>${table(list,true)}`;
+ }else if(tab==="stats"){
+  if(!P.length)h=table([]);else{
+  const cnt=r=>P.filter(p=>p.role===r).length,sum=k=>P.reduce((a,p)=>a+p[k],0);
+  const top=k=>P.reduce((a,p)=>p[k]>a[k]?p:a);
+  const st=[["Players",P.length],...ROLES.map(r=>[r+"s",cnt(r)]),["Team runs",sum("runs")],["Team wickets",sum("wickets")],["Top run scorer",`${esc(top("runs").name)} (${top("runs").runs})`],["Top wicket taker",`${esc(top("wickets").name)} (${top("wickets").wickets})`]];
+  h=`<h2>Team stats</h2><div class="grid">${st.map(([l,v])=>`<div class="panel stat">${l}<b>${v}</b></div>`).join("")}</div>`;}
+ }else if(tab==="xi"){
+  h=`<h2>Playing XI</h2>`+(P.length<11?`<p class="empty">You need at least 11 players to pick a playing XI. You have ${P.length}. <button class="link" data-tab="add">Add a player</button></p>`:`<p class="empty">Balanced pick: 1 wicketkeeper, 4 batsmen, 2 all-rounders and 4 bowlers, chosen by stats. Empty slots go to the best remaining players.</p>${table(pickXI())}`);
+ }
+ $("#view").innerHTML=h;
+}
+document.addEventListener("click",e=>{
+ const t=e.target.closest("[data-tab],[data-open],[data-rank],[data-del]");if(!t)return;
+ if(t.dataset.tab){tab=t.dataset.tab;msg("")}
+ else if(t.dataset.open){sel=+t.dataset.open;tab="player";delArm=false;msg("")}
+ else if(t.dataset.rank)rankBy=t.dataset.rank;
+ else if(t.hasAttribute("data-del")){
+  if(!delArm){delArm=true}else{const p=P.find(x=>x.id===sel);P=P.filter(x=>x!==p);drop(p);msg(p.name+" deleted.");tab="squad";delArm=false}
+ }
+ render();
+});
+document.addEventListener("keydown",e=>{if(e.key==="Enter"&&e.target.dataset.open)e.target.click()});
+document.addEventListener("input",e=>{if(e.target.id==="q"){q=e.target.value;const pos=e.target.selectionStart;render();const i=$("#q");i.focus();i.setSelectionRange(pos,pos)}});
+document.addEventListener("submit",e=>{
+ e.preventDefault();const f=Object.fromEntries(new FormData(e.target));const n=k=>Math.max(0,parseInt(f[k])||0);
+ if(e.target.id==="addF"){
+  const p={id:P.reduce((m,x)=>Math.max(m,x.id),0)+1,name:f.name.trim(),role:f.role,age:n("age"),matches:n("matches"),runs:n("runs"),wickets:n("wickets")};
+  P.push(p);put(p);msg(p.name+" added to the squad.");tab="squad";
+ }else{
+  const p=P.find(x=>x.id===sel);
+  if(e.target.id==="matchF"){p.matches++;p.runs+=n("runs");p.wickets+=n("wickets");msg("Match recorded for "+p.name+".")}
+  else{p.name=f.name.trim();p.role=f.role;p.age=n("age");msg("Changes saved.")}
+  put(p);
+ }
+ render();
+});
+render();
+if("serviceWorker" in navigator)window.addEventListener("load",()=>navigator.serviceWorker.register("sw.js").catch(()=>{}));
+let installEvt=null;
+window.addEventListener("beforeinstallprompt",e=>{e.preventDefault();installEvt=e;$("#install").hidden=false});
+$("#install").onclick=async()=>{if(!installEvt)return;installEvt.prompt();await installEvt.userChoice;installEvt=null;$("#install").hidden=true};
+</script>
+</body>
+</html>
